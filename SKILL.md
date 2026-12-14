@@ -1,7 +1,7 @@
 ---
 name: agent-hand
 description: 给 agent 一只可操作用户 Windows 电脑的「手」：在目标机常驻一个带鉴权、审计与观察模式的本地服务，agent 通过批量动作脚本（CDP 网页线＋坐标线）完成点击、粘贴、附图、截图取证，并有实时屏幕流与心跳状态。Use when an agent needs to see and operate a Windows PC's browser/native apps with auditability and a kill switch.
-version: 0.2.0
+version: 0.3.0
 status: published
 ---
 
@@ -69,6 +69,7 @@ status: published
 - **计划任务包装**：用 pythonw 直启；某些机器上 wscript+VBS 包装会挂死不拉起解释器（无日志无心跳可判）。
 - **CDP 桥楔死**（0.2.0 已自愈）：一次调用超时即判定楔死、自动重建连接一次；若仍失败，重启 `AgentHand` 任务。
 - **长调用**：单次 HTTP 调用跑完整脚本才回响应，长脚本用 `async:true` 提交（立即回 job_id，客户端 --async 自动轮询 /result），不再被隧道断连腰斩；短脚本直发即可。
+- **验收粘贴测试先建空文件**：复用用户已开的编辑器窗口做粘贴测试会误入用户文档标签（2026-11-12 误入 workbuddy-task.md，Ctrl+Z 撤销核实干净）；此后一律先建空文件、按路径打开再测。
 - **桌面应用**（Electron 等）多不吃 `--remote-debugging-port`：这类目标走坐标线（截图＋点击＋粘贴）或 UI 树工具，不强求 CDP。
 
 ## 6. 卸载

@@ -12,7 +12,7 @@
     "foreground": {"hwnd":..,"title":".."} | null,
     "idle_sec": 12.3 | null,       # 距最后键鼠输入秒数
     "session": 1 | null,
-    "version": "0.2.0"
+    "version": "0.3.0"
   }
 """
 import json
@@ -20,7 +20,7 @@ import os
 import platform
 import time
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 SCHEMA = "agent-hand/heartbeat/1"
 
 

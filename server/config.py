@@ -11,6 +11,7 @@
   heartbeat_interval  心跳刷新秒数（≤5）
   evidence_keep_days  证据帧/审计保留天数（默认 7，与回流副本同口径）
   data_dir    数据目录（心跳、审计、证据帧）；相对路径以服务目录为根
+  uia_max_elements  语义线单窗口快照可交互元素上限（默认 400，超限截断并标记 truncated）
 """
 import json
 import os
@@ -30,6 +31,7 @@ DEFAULTS = {
     "stream_fps_idle": 2,
     "heartbeat_interval": 2,
     "evidence_keep_days": 7,
+    "uia_max_elements": 400,
     "data_dir": "data",
     # 标题含这些词的窗口一律拒绝截图（证据面）；大小写不敏感
     "sensitive_title_words": ["password", "密码", "口令", "credential", "凭据", "1password", "bitwarden", "keepass"],

@@ -38,7 +38,7 @@ agent ──HTTP(控制面, 需 token)──► agent_hand.py(目标机常驻, �
 
 ## 版本与限制
 
-当前 0.2.0，变更见 CHANGELOG.md。已知限制：跨源 iframe 坐标合成未做（iframe 内回退 JS click 并注明）；屏幕流为 MJPEG（H.264/WebRTC 在路线图）；长脚本请用异步执行（`async:true` 提交后轮询结果），或分段发送。平台为 Windows 11。
+当前 0.3.0，变更见 CHANGELOG.md。已知限制：跨源 iframe 坐标合成未做（iframe 内回退 JS click 并注明）；屏幕流为 MJPEG（H.264/WebRTC 在路线图）；长脚本请用异步执行（`async:true` 提交后轮询结果），或分段发送。平台为 Windows 11。
 
 ---
 
@@ -52,4 +52,4 @@ A chat model can only talk — it has a brain, but no hands. AgentHand makes it 
 
 **Quick start**: install Python + Pillow → run `deploy\install.ps1` (generates a random token, registers a logon-triggered task, verifies heartbeat) → `python client/agent_client.py --host <TARGET_HOST> --token <TOKEN> status` → run the acceptance flow in `SKILL.md` §4 (a Notepad end-to-end example lives in `examples/`).
 
-**Tests**: `python -m unittest discover -s tests` — 40 tests. **Version** 0.2.0 (see CHANGELOG.md). Windows 11. Known limits: no cross-origin iframe coordinate composition yet (JS-click fallback inside iframes, noted in results); MJPEG stream (H.264/WebRTC planned); for long scripts use async execution (`async:true`, then poll for the result) or split them into segments.
+**Tests**: `python -m unittest discover -s tests` — 66 tests (1 skipped). **Version** 0.3.0 (see CHANGELOG.md). Windows 11. Known limits: no cross-origin iframe coordinate composition yet (JS-click fallback inside iframes, noted in results); MJPEG stream (H.264/WebRTC planned); for long scripts use async execution (`async:true`, then poll for the result) or split them into segments.

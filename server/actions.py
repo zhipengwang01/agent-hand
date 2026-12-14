@@ -15,6 +15,13 @@
   key         {key}                       如 "Enter"、"ctrl+v"          [改变状态]
   wait_for    {selector|text|pixel_diff, timeout_ms}  本地等待，不回云端轮询
   shot        {window|rect|selector, max_width}       圈定截图取证（硬规则见 scope.py）
+  uia_snapshot {window}                   语义线：圈定窗口拉控件树（带 ref，见 uia.py）
+  uia_find    {name|control_type}         语义线：在最近快照内查元素（回 ref）
+  uia_click   {ref}                       语义线：按 ref 激活（Invoke/Toggle/SelectionItem）[改变状态]
+  uia_type    {ref, text}                 语义线：按 ref 填值（Value 模式，无则聚焦＋粘贴）[改变状态]
+
+四条线分流约定：网页走 CDP 线；原生应用走语义线优先、失败退坐标线（click_at/paste_text）；
+自绘 UI（控件树近乎为空）走坐标线；状态与取证走眼睛（心跳＋shot）。混排在一个脚本里即可。
 
 执行语义：顺序执行；stop_on_error=true 时首个失败即停。每动作回
   {"action":..., "ok":bool, "detail":"...", "data":{...}|null, "evidence":"文件名"|null}
@@ -27,6 +34,7 @@ import time
 
 import capture
 import scope as scope_mod
+import uia as uia_mod
 import winutil
 from cdp import CDPBridge, CDPError
 
@@ -49,6 +57,10 @@ ACTION_SCHEMA = {
     "key": (["key"], True),
     "wait_for": ([], False),           # selector/text/pixel_diff 三选一
     "shot": ([], False),               # 圈定校验走 scope.extract_scope
+    "uia_snapshot": (["window"], False),   # 圈定硬规则同 shot：必须给 window（uia.SemanticLine 再校验）
+    "uia_find": ([], False),               # name/control_type 二选一，下面单独校验
+    "uia_click": (["ref"], True),
+    "uia_type": (["ref", "text"], True),
 }
 
 MUTATING = {name for name, (_, mut) in ACTION_SCHEMA.items() if mut}
@@ -73,6 +85,8 @@ def validate_script(script):
             raise ProtocolError("find_click 需要 selector 或 text 之一", i)
         if name == "wait_for" and not (act.get("selector") or act.get("text") or act.get("pixel_diff")):
             raise ProtocolError("wait_for 需要 selector / text / pixel_diff 之一", i)
+        if name == "uia_find" and not (act.get("name") or act.get("control_type")):
+            raise ProtocolError("uia_find 需要 name 或 control_type 之一", i)
         if name == "shot":
             try:
                 scope_mod.extract_scope(act)
@@ -85,7 +99,8 @@ def validate_script(script):
 class Executor:
     """依赖注入式执行器：cdp/grab/paste 等可替换，云端用假件跑自检。"""
 
-    def __init__(self, cfg, audit, cdp_bridge=None, grabber=None, paster=None, keyer=None, clicker=None):
+    def __init__(self, cfg, audit, cdp_bridge=None, grabber=None, paster=None, keyer=None, clicker=None,
+                 uia_line=None):
         self.cfg = cfg
         self.audit = audit
         self.cdp = cdp_bridge if cdp_bridge is not None else CDPBridge()
@@ -93,6 +108,7 @@ class Executor:
         self._paster = paster
         self._keyer = keyer
         self._clicker = clicker
+        self._uia_line = uia_line
         self.evidence_dir = os.path.join(cfg["data_dir"], "evidence")
         os.makedirs(self.evidence_dir, exist_ok=True)
         self._last_shot_sha = None  # v0.2 B3: 上一证据帧 sha256，用于 stale 判定
@@ -116,6 +132,12 @@ class Executor:
         import wininput
         return wininput.mouse_click(x, y)
 
+    def _uia(self):
+        """语义线惰性建线（真机才建 COM 后端；云端/单测注入假线）。"""
+        if self._uia_line is None:
+            self._uia_line = uia_mod.SemanticLine.from_config(self.cfg)
+        return self._uia_line
+
     def _locked(self):
         try:
             return winutil.is_locked()
@@ -138,12 +160,15 @@ class Executor:
 
     def _run_one(self, act):
         name = act["action"]
-        target = act.get("selector") or act.get("text") or act.get("url") or act.get("window") or ""
+        target = act.get("selector") or act.get("text") or act.get("url") or act.get("window") or act.get("ref") or ""
         try:
             if self.cfg.get("observe_only") and name in MUTATING:
                 raise _Fail("OBSERVE_ONLY", "观察模式：拒绝改变状态的动作 %s（验收后改 config 放行）" % name)
             handler = getattr(self, "_do_" + name)
             data, evidence = handler(act)
+            # 语义线审计口径：target 记 ref|元素名，事后可凭审计行定位到具体控件
+            if act.get("ref") and isinstance(data, dict) and data.get("name"):
+                target = "%s|%s" % (act["ref"], data["name"])
             self.audit.record(name, str(target), True, "", evidence)
             return {"action": name, "ok": True, "detail": "", "data": data, "evidence": evidence}
         except _Fail as e:
@@ -275,6 +300,37 @@ class Executor:
         self._last_shot_sha = sha
         return {"file": fname, "w": img.width, "h": img.height,
                 "sha256": sha, "stale_suspect": stale}, path
+
+    # -- 语义线（uia.py）：错误码透传成 _Fail，与其余动作同口径 --
+    def _do_uia_snapshot(self, act):
+        self._assert_unlocked()  # 与 shot 同口径：锁屏时控件树在安全桌面，拒绝读取
+        try:
+            return self._uia().snapshot(act["window"]), None
+        except uia_mod.UIAError as e:
+            raise _Fail(e.code, e.message)
+
+    def _do_uia_find(self, act):
+        try:
+            hit = self._uia().find(name=act.get("name"), control_type=act.get("control_type"))
+        except uia_mod.UIAError as e:
+            raise _Fail(e.code, e.message)
+        if not hit:
+            raise _Fail("NOT_FOUND", "最近快照内未找到匹配元素（先 uia_snapshot，且界面变化后要重拍）")
+        return {"hit": hit}, None
+
+    def _do_uia_click(self, act):
+        self._assert_unlocked()
+        try:
+            return self._uia().click(act["ref"]), None
+        except uia_mod.UIAError as e:
+            raise _Fail(e.code, e.message)
+
+    def _do_uia_type(self, act):
+        self._assert_unlocked()
+        try:
+            return self._uia().set_text(act["ref"], act["text"], paste_fallback=self._paste), None
+        except uia_mod.UIAError as e:
+            raise _Fail(e.code, e.message)
 
     def _assert_unlocked(self):
         if self._locked() is True:

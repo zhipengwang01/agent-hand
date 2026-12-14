@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 0.3.0（2026-12-14 重新定版打包）
+
+- **语义线（UIA）**：新增 `server/uia.py` 与四个动作 `uia_snapshot` / `uia_find` / `uia_click` / `uia_type`。原生应用可按控件树 ref 操作，不依赖像素；快照必须圈定窗口，敏感窗口拒绝，密码框与文档正文值不回传，ref 失效报 STALE_REF 不盲点。ctypes 直调 UIAutomationCore COM，零新依赖。配置新增 `uia_max_elements`（默认 400）。
+- 说明：语义线代码 2026-11-13 已在作者台式机现行版本运行，本次为首次正式打包发布；此前不存在已发布的 v0.3.0 包。Cua Driver 等外部执行手不在本包内。
+- 测试：含 tests/test_uia.py 语义线测试，全量 66 项通过（1 跳过）。
+
 ## 0.2.0（2026-11-11 夜，硬化版）
 
 - **B1 CDP 桥自愈**：`CDPClient.send` 支持单调用超时；一次超时即判定桥楔死（标死＋关 socket，后续调用快速失败），`CDPBridge` 在下一次调用时自动丢弃旧连接、按原调试地址重新发现页面（优先按 URL 找回同一页）并重建一次，不再需要重启服务。`Target.getTargets` 超时收紧到 8s。`wait_for` 单次上限 30s（内部 0.3s 短轮询），更长等待由调用方分段下发。
